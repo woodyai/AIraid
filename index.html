@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>AI Raid — Interactive Prototype | Pharos × TopNod</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐙</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#0a1628;font-family:'Nunito',sans-serif}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+@keyframes bounceIn{0%{transform:scale(0);opacity:0}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes modalIn{from{opacity:0;transform:scale(.96) translateY(10px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes overlayIn{from{opacity:0}to{opacity:1}}
+@keyframes slideR{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
+@keyframes typewriter{from{width:0}to{width:100%}}
+@keyframes glow{0%,100%{box-shadow:0 0 15px rgba(30,111,217,.2)}50%{box-shadow:0 0 30px rgba(30,111,217,.4)}}
+@keyframes chest{0%,100%{transform:rotate(0)}10%{transform:rotate(-3deg)}20%{transform:rotate(3deg)}30%{transform:rotate(0)}}
+@keyframes raidFlash{0%{opacity:0}50%{opacity:1}100%{opacity:0}}
+@keyframes petBob{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-6px) rotate(1deg)}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef}=React;
+
+// Pharos Ocean Colors
+const C={
+  navy:"#0a1628",ocean:"#0f2847",deep:"#143564",
+  blue:"#1E6FD9",blueLight:"#4A9FE8",bluePale:"#8ec5f6",
+  sky:"#bddcff",surface:"#1a3a6b",card:"#15305e",
+  gold:"#F5A623",goldLight:"#FFD93D",goldDim:"#3d2f0a",
+  red:"#EF4444",redDim:"#3d1515",green:"#22C55E",greenDim:"#0d3d1e",
+  purple:"#8B5CF6",
+  white:"#f0f6ff",text:"#c8daf0",dim:"#6b8ab5",muted:"#3d5a82",
+  border:"#1e4080",borderLight:"#2a5090",
+};
+const FONT="'Nunito','DM Sans',sans-serif";
+
+const PETS=[
+  {species:"Bubble Kraken",emoji:"🐙",color:C.blue,rarity:"Rare"},
+  {species:"Crystal Turtle",emoji:"🐢",color:C.green,rarity:"Epic"},
+  {species:"Neon Jellyfish",emoji:"🪼",color:C.purple,rarity:"Common"},
+  {species:"Coral Seahorse",emoji:"🦑",color:C.gold,rarity:"Uncommon"},
+  {species:"Thunder Puffer",emoji:"🐡",color:C.goldLight,rarity:"Legendary"},
+  {species:"Shadow Crab",emoji:"🦀",color:C.red,rarity:"Rare"},
+];
+
+const TARGETS=[
+  {addr:"0xb91c...4f2a",pet:PETS[1],chest:87,level:3,shielded:false},
+  {addr:"0x2d8e...9c1b",pet:PETS[2],chest:134,level:5,shielded:true},
+  {addr:"0xf4c1...3a7e",pet:PETS[3],chest:42,level:2,shielded:false},
+  {addr:"0x91ab...2f8c",pet:PETS[5],chest:215,level:6,shielded:false},
+  {addr:"0x7e2a...b1c4",pet:PETS[4],chest:312,level:4,shielded:false},
+];
+
+const BATTLE_REPORTS={
+  win:[
+    "snuck into {d}'s treasure cave... dodged two traps... grabbed {amt} $PROS... and escaped just in time! Victory!",
+    "launched a surprise attack on {d}'s vault! Their {dp} didn't see it coming. +{amt} $PROS in the bag!",
+    "outsmarted {d}'s defenses with a brilliant feint. Clean heist. {amt} $PROS secured.",
+  ],
+  lose:[
+    "tried to raid {d} but their {dp} was waiting. Shield held. Lost 0.2 $PROS in retreat fees. Embarrassing.",
+    "snuck toward {d}'s chest but slipped on seaweed. {dp} spotted you instantly. Raid failed.",
+    "challenged {d}'s {dp} but got outplayed. Better luck next time. -0.2 $PROS.",
+  ],
+  revenge:[
+    "stormed back and reclaimed {amt} $PROS from {d}. Justice served!",
+    "came back with a vengeance! {d}'s {dp} couldn't stop you this time. +{amt} $PROS reclaimed!",
+  ],
+};
+
+function App(){
+  const[view,setView]=useState("pc");
+  return(
+    <div style={{fontFamily:FONT,background:C.navy,minHeight:"100vh"}}>
+      <div style={{display:"flex",justifyContent:"center",padding:"16px 0 0",gap:"4px"}}>
+        {[{id:"pc",label:"💻 PC — Airdrop Checker"},{id:"app",label:"📱 App — Raid Experience"}].map(t=>(
+          <button key={t.id} onClick={()=>setView(t.id)} style={{padding:"10px 24px",fontSize:"13px",fontWeight:700,fontFamily:FONT,cursor:"pointer",border:"none",borderRadius:t.id==="pc"?"10px 0 0 10px":"0 10px 10px 0",background:view===t.id?C.blue:C.surface,color:view===t.id?"#fff":C.dim,transition:"all .2s"}}>{t.label}</button>
+        ))}
+      </div>
+      <div style={{textAlign:"center",padding:"6px 0 4px",fontSize:"11px",color:C.muted}}>AI RAID — INTERACTIVE PROTOTYPE · Click through the full flow</div>
+      {view==="pc"?<PCView/>:<AppView/>}
+    </div>
+  );
+}
+
+// ═══════════════════════════════
+// PC VIEW
+// ═══════════════════════════════
+function PCView(){
+  const[raids,setRaids]=useState(12847);
+  useEffect(()=>{const t=setInterval(()=>setRaids(p=>p+Math.floor(Math.random()*3)),3000);return()=>clearInterval(t)},[]);
+
+  return(
+    <div style={{maxWidth:960,margin:"0 auto",padding:"8px 32px 60px"}}>
+      {/* Nav */}
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"16px 0 24px",borderBottom:`1px solid ${C.border}`,marginBottom:28}}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <div style={{width:32,height:32,borderRadius:8,background:`linear-gradient(135deg,${C.blue},${C.blueLight})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16}}>⚡</div>
+          <span style={{fontSize:18,fontWeight:800,color:"#fff"}}>PHAROS</span>
+          <span style={{fontSize:12,color:C.dim,fontWeight:500}}>Airdrop Checker</span>
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <div style={{padding:"8px 16px",background:C.surface,borderRadius:8,fontSize:12,color:C.dim,fontFamily:"monospace"}}>0x7a3f...e82d</div>
+          <div style={{width:32,height:32,borderRadius:"50%",background:`linear-gradient(135deg,${C.blue},${C.purple})`}}/>
+        </div>
+      </div>
+
+      {/* Airdrop card */}
+      <div style={{background:C.card,borderRadius:20,padding:32,border:`1px solid ${C.border}`,marginBottom:20}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+          <div>
+            <div style={{fontSize:11,color:C.dim,fontWeight:600,letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>Your Airdrop Allocation</div>
+            <div style={{display:"flex",alignItems:"baseline",gap:8}}>
+              <span style={{fontSize:48,fontWeight:900,color:"#fff",lineHeight:1}}>2,847</span>
+              <span style={{fontSize:20,fontWeight:700,color:C.blue}}>$PHRS</span>
+            </div>
+            <div style={{fontSize:13,color:C.dim,marginTop:8}}>Based on your testnet activity, social tasks, and early supporter status</div>
+          </div>
+          <div style={{textAlign:"right"}}>
+            <div style={{fontSize:10,color:C.dim,marginBottom:4}}>Estimated Value</div>
+            <div style={{fontSize:20,fontWeight:700,color:C.text}}>TGE Price TBD</div>
+          </div>
+        </div>
+        <button style={{width:"100%",marginTop:20,padding:16,background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,cursor:"pointer",color:C.text,fontSize:15,fontWeight:700,fontFamily:FONT}}>Claim 2,847 $PHRS to wallet</button>
+      </div>
+
+      {/* ★ AI RAID BANNER ★ */}
+      <div style={{background:`linear-gradient(135deg,${C.ocean} 0%,${C.deep} 40%,${C.surface} 100%)`,borderRadius:20,padding:"28px 32px",border:`1px solid ${C.blue}30`,position:"relative",overflow:"hidden",animation:"glow 3s ease infinite"}}>
+        <div style={{position:"absolute",top:0,left:0,right:0,height:3,background:`linear-gradient(90deg,${C.blue},${C.gold},${C.blue})`,backgroundSize:"200% 100%",animation:"shimmer 3s linear infinite"}}/>
+        {/* Bubbles */}
+        {[...Array(8)].map((_,i)=><div key={i} style={{position:"absolute",width:4+Math.random()*6,height:4+Math.random()*6,borderRadius:"50%",background:`${C.blueLight}15`,left:`${10+Math.random()*80}%`,top:`${10+Math.random()*80}%`,animation:`float ${4+Math.random()*4}s ease infinite`,animationDelay:`${Math.random()*3}s`}}/>)}
+
+        <div style={{display:"flex",alignItems:"center",gap:20,marginBottom:20,position:"relative"}}>
+          <div style={{fontSize:52,animation:"petBob 3s ease infinite"}}>🐙</div>
+          <div style={{flex:1}}>
+            <div style={{fontSize:22,fontWeight:900,color:"#fff",marginBottom:4}}>AI Raid</div>
+            <div style={{fontSize:14,color:C.text,lineHeight:1.6}}>
+              Your airdrop lands in a <span style={{color:C.gold,fontWeight:700}}>Treasure Chest</span>. Other players' AI pets can <span style={{color:C.red,fontWeight:700}}>raid it</span>. 
+              <span style={{color:C.dim}}> Download the wallet to defend your $PROS — or raid others.</span>
+            </div>
+          </div>
+          <div style={{textAlign:"center",padding:"14px 20px",background:`${C.navy}80`,borderRadius:14,border:`1px solid ${C.border}`}}>
+            <div style={{fontSize:10,color:C.dim,marginBottom:4}}>Raids Happening Now</div>
+            <div style={{fontSize:24,fontWeight:900,color:C.gold,fontFamily:"monospace"}}>{raids.toLocaleString()}</div>
+            <div style={{fontSize:9,color:C.dim}}>and counting</div>
+          </div>
+        </div>
+
+        <div style={{display:"flex",gap:10,marginBottom:16}}>
+          {[
+            {emoji:"🎭",label:"AI Generates Your Unique Pet",sub:"46,000+ combinations"},
+            {emoji:"⚔️",label:"Raid Other Players' Chests",sub:"AI writes the battle report"},
+            {emoji:"🛡️",label:"Shield & Revenge",sub:"Defend or fight back"},
+            {emoji:"👥",label:"Form Alliances",sub:"Friends protect your chest"},
+          ].map((f,i)=>(
+            <div key={i} style={{flex:1,padding:"12px 10px",background:`${C.navy}60`,borderRadius:12,textAlign:"center",border:`1px solid ${C.border}`}}>
+              <div style={{fontSize:20,marginBottom:4}}>{f.emoji}</div>
+              <div style={{fontSize:10,fontWeight:700,color:"#fff"}}>{f.label}</div>
+              <div style={{fontSize:9,color:C.dim,marginTop:2}}>{f.sub}</div>
+            </div>
+          ))}
+        </div>
+
+        <button style={{width:"100%",padding:16,background:`linear-gradient(135deg,${C.blue},${C.blueLight})`,border:"none",borderRadius:14,cursor:"pointer",color:"#fff",fontSize:15,fontWeight:800,fontFamily:FONT,boxShadow:`0 4px 20px ${C.blue}40`}}>
+          🛡️ Protect Your Treasure — Download TopNod Wallet
+        </button>
+      </div>
+
+      <div style={{display:"flex",justifyContent:"center",gap:20,marginTop:24}}>
+        {["Docs","Community","Blog","Support"].map(l=><span key={l} style={{fontSize:12,color:C.muted,cursor:"pointer"}}>{l}</span>)}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════
+// APP VIEW
+// ═══════════════════════════════
+function AppView(){
+  const[screen,setScreen]=useState("home"); // home | raid | battle | revenge
+  const[myPet]=useState(PETS[0]);
+  const[chest,setChest]=useState(147);
+  const[shielded,setShielded]=useState(false);
+  const[battleResult,setBattleResult]=useState(null);
+  const[selectedTarget,setSelectedTarget]=useState(null);
+  const[raidLog,setRaidLog]=useState([
+    {type:"received",from:"0xf4c1...3a7e",fromPet:PETS[3],amt:8,time:"2h ago",revenged:false},
+    {type:"sent",to:"0x91ab...2f8c",toPet:PETS[5],amt:15,won:true,time:"4h ago"},
+  ]);
+
+  const doRaid=(target)=>{
+    setSelectedTarget(target);
+    const won=Math.random()>0.45;
+    const amt=won?Math.floor(target.chest*(.08+Math.random()*.07)):0;
+    const templates=won?BATTLE_REPORTS.win:BATTLE_REPORTS.lose;
+    const tpl=templates[Math.floor(Math.random()*templates.length)];
+    const report=tpl.replace(/{d}/g,target.addr).replace(/{dp}/g,target.pet.species).replace(/{amt}/g,String(amt));
+    
+    setTimeout(()=>{
+      setBattleResult({won,amt,report,target,fee:0.2});
+      if(won)setChest(c=>c+amt);
+      else setChest(c=>Math.max(0,c-0.2));
+      setScreen("battle");
+    },1500);
+  };
+
+  const doRevenge=(entry)=>{
+    const won=Math.random()>0.35;
+    const amt=won?entry.amt:0;
+    const templates=won?BATTLE_REPORTS.revenge:BATTLE_REPORTS.lose;
+    const tpl=templates[Math.floor(Math.random()*templates.length)];
+    const report=tpl.replace(/{d}/g,entry.from).replace(/{dp}/g,entry.fromPet.species).replace(/{amt}/g,String(amt));
+    setBattleResult({won,amt,report,target:{addr:entry.from,pet:entry.fromPet},fee:0.2,isRevenge:true});
+    if(won)setChest(c=>c+amt);
+    setScreen("battle");
+    setRaidLog(prev=>prev.map(e=>e===entry?{...e,revenged:true}:e));
+  };
+
+  return(
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"12px 20px 40px"}}>
+      {/* Phone */}
+      <div style={{width:390,height:800,background:`linear-gradient(180deg,${C.deep} 0%,${C.ocean} 40%,${C.navy} 100%)`,borderRadius:40,border:`2px solid ${C.border}`,overflow:"hidden",position:"relative",boxShadow:`0 0 60px rgba(0,0,0,.5),0 0 100px ${C.blue}15`}}>
+        {/* Notch */}
+        <div style={{height:50,display:"flex",alignItems:"center",justifyContent:"center"}}><div style={{width:120,height:28,background:"#000",borderRadius:14}}/></div>
+        
+        <div style={{height:"calc(100% - 50px)",overflowY:"auto",position:"relative"}}>
+          {/* Bubbles bg */}
+          {[...Array(6)].map((_,i)=><div key={i} style={{position:"absolute",width:3+Math.random()*5,height:3+Math.random()*5,borderRadius:"50%",background:`${C.bluePale}10`,left:`${Math.random()*90}%`,top:`${Math.random()*60}%`,animation:`float ${5+Math.random()*5}s ease infinite`,animationDelay:`${Math.random()*3}s`,pointerEvents:"none"}}/>)}
+
+          {screen==="home"&&<HomeScreen myPet={myPet} chest={chest} shielded={shielded} setShielded={setShielded} setScreen={setScreen} raidLog={raidLog} doRevenge={doRevenge} setChest={setChest}/>}
+          {screen==="raid"&&<RaidScreen myPet={myPet} doRaid={doRaid} setScreen={setScreen}/>}
+          {screen==="battle"&&<BattleScreen result={battleResult} myPet={myPet} setScreen={setScreen}/>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function HomeScreen({myPet,chest,shielded,setShielded,setScreen,raidLog,doRevenge,setChest}){
+  return(
+    <div style={{padding:"0 20px 20px"}}>
+      {/* Header */}
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}}>
+        <div style={{display:"flex",alignItems:"center",gap:8}}>
+          <span style={{fontSize:14,fontWeight:800,color:"#fff"}}>AI Raid</span>
+          <span style={{fontSize:10,color:C.dim}}>by TopNod</span>
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:6}}>
+          <div style={{padding:"4px 10px",borderRadius:12,background:`${C.blue}25`,border:`1px solid ${C.blue}40`,fontSize:10,fontWeight:700,color:C.blueLight}}>Lv.3</div>
+          <div style={{width:28,height:28,borderRadius:"50%",background:`linear-gradient(135deg,${C.blue},${C.purple})`}}/>
+        </div>
+      </div>
+
+      {/* Pet + Chest */}
+      <div style={{textAlign:"center",marginBottom:14,position:"relative"}}>
+        <div style={{fontSize:72,animation:"petBob 3s ease infinite",filter:"drop-shadow(0 8px 16px rgba(0,0,0,.3))"}}>
+          {myPet.emoji}
+        </div>
+        <div style={{fontSize:14,fontWeight:800,color:"#fff",marginTop:4}}>{myPet.species}</div>
+        <div style={{display:"inline-block",padding:"2px 10px",borderRadius:10,background:myPet.rarity==="Rare"?`${C.blue}30`:myPet.rarity==="Epic"?`${C.purple}30`:`${C.muted}30`,fontSize:9,fontWeight:700,color:myPet.rarity==="Rare"?C.blueLight:myPet.rarity==="Epic"?C.purple:C.dim,marginTop:4}}>{myPet.rarity}</div>
+      </div>
+
+      {/* Treasure Chest */}
+      <div style={{background:`linear-gradient(135deg,${C.card},${C.surface})`,borderRadius:16,padding:"18px 16px",border:`1px solid ${C.border}`,marginBottom:12,position:"relative",overflow:"hidden"}}>
+        {shielded&&<div style={{position:"absolute",top:0,left:0,right:0,height:3,background:`linear-gradient(90deg,${C.blue},${C.blueLight})`,backgroundSize:"200% 100%",animation:"shimmer 2s linear infinite"}}/>}
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <span style={{fontSize:24,animation:"chest 2s ease infinite"}}>💰</span>
+            <div>
+              <div style={{fontSize:10,color:C.dim}}>Treasure Chest</div>
+              <div style={{fontSize:22,fontWeight:900,color:"#fff"}}>{chest.toFixed(1)} <span style={{fontSize:12,color:C.gold}}>$PROS</span></div>
+            </div>
+          </div>
+          <div style={{textAlign:"right"}}>
+            {shielded?
+              <div style={{padding:"4px 10px",borderRadius:8,background:`${C.blue}20`,border:`1px solid ${C.blue}40`,fontSize:10,fontWeight:700,color:C.blueLight}}>🛡️ Shielded</div>:
+              <div style={{padding:"4px 10px",borderRadius:8,background:`${C.red}15`,border:`1px solid ${C.red}30`,fontSize:10,fontWeight:700,color:C.red}}>⚠️ Exposed</div>
+            }
+          </div>
+        </div>
+
+        {/* Action buttons */}
+        <div style={{display:"flex",gap:8}}>
+          <button onClick={()=>setScreen("raid")} style={{flex:1,padding:"12px 8px",background:`linear-gradient(135deg,${C.red},#dc2626)`,border:"none",borderRadius:12,cursor:"pointer",color:"#fff",fontSize:13,fontWeight:800,fontFamily:FONT,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>⚔️ Raid</button>
+          <button onClick={()=>{setShielded(true);setChest(c=>Math.max(0,c-0.5))}} style={{flex:1,padding:"12px 8px",background:shielded?C.surface:`linear-gradient(135deg,${C.blue},${C.blueLight})`,border:shielded?`1px solid ${C.border}`:"none",borderRadius:12,cursor:"pointer",color:"#fff",fontSize:13,fontWeight:800,fontFamily:FONT,opacity:shielded?.5:1}}>{shielded?"✅ Active":"🛡️ Shield (0.5)"}</button>
+          <button onClick={()=>setChest(c=>c+1.2)} style={{flex:1,padding:"12px 8px",background:`linear-gradient(135deg,${C.gold},#e6960f)`,border:"none",borderRadius:12,cursor:"pointer",color:"#fff",fontSize:13,fontWeight:800,fontFamily:FONT}}>🍕 Feed</button>
+        </div>
+      </div>
+
+      {/* Alliance */}
+      <div style={{background:C.card,borderRadius:14,padding:"14px 16px",border:`1px solid ${C.border}`,marginBottom:12}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+          <span style={{fontSize:12,fontWeight:800,color:"#fff"}}>👥 Alliance</span>
+          <span style={{fontSize:10,color:C.dim}}>2/5 members</span>
+        </div>
+        <div style={{display:"flex",gap:8,marginBottom:10}}>
+          {["🐢","🦑","","",""].map((e,i)=>(
+            <div key={i} style={{width:40,height:40,borderRadius:"50%",background:e?`${C.surface}`:`${C.navy}80`,border:`2px ${e?"solid":"dashed"} ${e?C.border:C.muted}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:e?18:14,color:C.muted}}>{e||"+"}</div>
+          ))}
+        </div>
+        <button style={{width:"100%",padding:10,background:`${C.blue}15`,border:`1px solid ${C.blue}30`,borderRadius:10,cursor:"pointer",color:C.blueLight,fontSize:11,fontWeight:700,fontFamily:FONT}}>Invite Friends → Protect Your Chest</button>
+      </div>
+
+      {/* Raid Log */}
+      <div style={{marginBottom:12}}>
+        <div style={{fontSize:12,fontWeight:800,color:"#fff",marginBottom:8}}>📜 Battle Log</div>
+        {raidLog.map((entry,i)=>(
+          <div key={i} style={{background:C.card,borderRadius:12,padding:"12px 14px",marginBottom:8,border:`1px solid ${entry.type==="received"&&!entry.revenged?C.red+"30":C.border}`,animation:`slideR .4s ease ${i*.1}s both`}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <span style={{fontSize:20}}>{entry.type==="received"?entry.fromPet.emoji:entry.toPet.emoji}</span>
+                <div>
+                  <div style={{fontSize:11,fontWeight:700,color:entry.type==="received"?C.red:"#fff"}}>
+                    {entry.type==="received"?`Raided by ${entry.from}`:`Raided ${entry.to}`}
+                  </div>
+                  <div style={{fontSize:10,color:C.dim}}>{entry.type==="received"?`-${entry.amt} $PROS`:`+${entry.amt} $PROS`} · {entry.time}</div>
+                </div>
+              </div>
+              {entry.type==="received"&&!entry.revenged&&(
+                <button onClick={()=>doRevenge(entry)} style={{padding:"6px 14px",background:`linear-gradient(135deg,${C.gold},#e6960f)`,border:"none",borderRadius:8,cursor:"pointer",color:"#fff",fontSize:10,fontWeight:800,fontFamily:FONT}}>⚡ Revenge</button>
+              )}
+              {entry.revenged&&<span style={{fontSize:10,color:C.green,fontWeight:700}}>✅ Revenged</span>}
+              {entry.type==="sent"&&<span style={{fontSize:10,color:entry.won?C.green:C.red,fontWeight:700}}>{entry.won?"Victory":"Failed"}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Bottom Nav */}
+      <div style={{display:"flex",justifyContent:"space-around",padding:"12px 0",borderTop:`1px solid ${C.border}`}}>
+        {[{i:"🏠",l:"Home",a:true},{i:"⚔️",l:"Raid",a:false},{i:"📊",l:"Rank",a:false},{i:"👤",l:"Profile",a:false}].map((t,i)=>(
+          <div key={i} onClick={()=>t.l==="Raid"&&setScreen("raid")} style={{textAlign:"center",opacity:t.a?1:.4,cursor:"pointer"}}>
+            <div style={{fontSize:18,marginBottom:2}}>{t.i}</div>
+            <div style={{fontSize:8,color:t.a?C.blueLight:C.dim,fontWeight:t.a?800:500}}>{t.l}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RaidScreen({myPet,doRaid,setScreen}){
+  const[loading,setLoading]=useState(null);
+  const handleRaid=(t)=>{
+    if(t.shielded)return;
+    setLoading(t.addr);
+    doRaid(t);
+  };
+
+  return(
+    <div style={{padding:"0 20px 20px"}}>
+      <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+        <button onClick={()=>setScreen("home")} style={{background:"none",border:"none",color:C.blueLight,fontSize:20,cursor:"pointer"}}>←</button>
+        <div style={{fontSize:16,fontWeight:800,color:"#fff"}}>⚔️ Raid Targets</div>
+        <div style={{marginLeft:"auto",fontSize:10,color:C.dim}}>3 raids left today</div>
+      </div>
+
+      <div style={{display:"flex",flexDirection:"column",gap:8}}>
+        {TARGETS.map((t,i)=>(
+          <div key={i} onClick={()=>handleRaid(t)} style={{background:C.card,borderRadius:14,padding:"14px 16px",border:`1px solid ${t.shielded?C.blue+"30":C.border}`,cursor:t.shielded?"not-allowed":"pointer",opacity:loading===t.addr?.6:t.shielded?.5:1,animation:`slideR .4s ease ${i*.08}s both`,transition:"all .2s"}}>
+            <div style={{display:"flex",alignItems:"center",gap:12}}>
+              <div style={{fontSize:32,filter:t.shielded?"grayscale(50%)":"none"}}>{t.pet.emoji}</div>
+              <div style={{flex:1}}>
+                <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:2}}>
+                  <span style={{fontSize:12,fontWeight:700,color:"#fff",fontFamily:"monospace"}}>{t.addr}</span>
+                  <span style={{fontSize:9,padding:"1px 6px",borderRadius:6,background:`${t.pet.color}20`,color:t.pet.color,fontWeight:700}}>{t.pet.rarity}</span>
+                </div>
+                <div style={{fontSize:11,color:C.dim}}>{t.pet.species} · Lv.{t.level}</div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <div style={{fontSize:16,fontWeight:900,color:C.gold}}>{t.chest}</div>
+                <div style={{fontSize:9,color:C.dim}}>$PROS</div>
+                {t.shielded&&<div style={{fontSize:9,color:C.blueLight,fontWeight:700,marginTop:2}}>🛡️ Shielded</div>}
+              </div>
+            </div>
+            {loading===t.addr&&(
+              <div style={{marginTop:8,textAlign:"center",animation:"fadeIn .3s"}}>
+                <div style={{fontSize:11,color:C.gold,fontWeight:700}}>⚔️ Raiding...</div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BattleScreen({result,myPet,setScreen}){
+  const[revealed,setRevealed]=useState(false);
+  const[reportShown,setReportShown]=useState(false);
+  useEffect(()=>{setTimeout(()=>setRevealed(true),600);setTimeout(()=>setReportShown(true),1400)},[]);
+
+  if(!result)return null;
+  const{won,amt,report,target,isRevenge}=result;
+
+  return(
+    <div style={{padding:"20px 20px",textAlign:"center"}}>
+      {/* VS Display */}
+      <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:20,marginBottom:20,animation:"fadeUp .5s ease"}}>
+        <div style={{textAlign:"center"}}>
+          <div style={{fontSize:56,animation:"petBob 2s ease infinite"}}>{myPet.emoji}</div>
+          <div style={{fontSize:11,fontWeight:700,color:"#fff",marginTop:4}}>{myPet.species}</div>
+          <div style={{fontSize:9,color:C.dim}}>You</div>
+        </div>
+        <div style={{fontSize:28,fontWeight:900,color:C.gold,animation:revealed?"bounceIn .5s":"none",opacity:revealed?1:0}}>⚔️</div>
+        <div style={{textAlign:"center"}}>
+          <div style={{fontSize:56}}>{target.pet.emoji}</div>
+          <div style={{fontSize:11,fontWeight:700,color:"#fff",marginTop:4}}>{target.pet.species}</div>
+          <div style={{fontSize:9,color:C.dim,fontFamily:"monospace"}}>{target.addr}</div>
+        </div>
+      </div>
+
+      {/* Result */}
+      {revealed&&(
+        <div style={{animation:"bounceIn .5s ease"}}>
+          <div style={{fontSize:36,fontWeight:900,color:won?C.green:C.red,marginBottom:8,textShadow:`0 0 20px ${won?C.green:C.red}40`}}>
+            {won?(isRevenge?"⚡ REVENGE!":"🎉 VICTORY!"):"💀 DEFEATED"}
+          </div>
+          <div style={{fontSize:20,fontWeight:800,color:won?C.gold:C.red}}>
+            {won?`+${amt} $PROS`:`-0.2 $PROS`}
+          </div>
+        </div>
+      )}
+
+      {/* AI Battle Report */}
+      {reportShown&&(
+        <div style={{margin:"20px 0",padding:18,background:C.card,borderRadius:16,border:`1px solid ${won?C.green+"30":C.red+"30"}`,textAlign:"left",animation:"fadeUp .5s ease"}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}>
+            <span style={{fontSize:14}}>📜</span>
+            <span style={{fontSize:11,fontWeight:700,color:C.blueLight}}>AI Battle Report</span>
+          </div>
+          <p style={{fontSize:13,color:C.text,lineHeight:1.7,margin:0}}>
+            {won?"✨":"💀"} Your <span style={{color:myPet.color,fontWeight:700}}>{myPet.species}</span> {report}
+          </p>
+        </div>
+      )}
+
+      {/* Actions */}
+      {reportShown&&(
+        <div style={{display:"flex",flexDirection:"column",gap:8,animation:"fadeUp .5s ease .2s both"}}>
+          <button style={{width:"100%",padding:14,background:`linear-gradient(135deg,${C.blue},${C.blueLight})`,border:"none",borderRadius:12,cursor:"pointer",color:"#fff",fontSize:13,fontWeight:800,fontFamily:FONT,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>📤 Share Battle Report</button>
+          <button onClick={()=>setScreen("home")} style={{width:"100%",padding:14,background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,cursor:"pointer",color:C.text,fontSize:13,fontWeight:700,fontFamily:FONT}}>← Back to Base</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
